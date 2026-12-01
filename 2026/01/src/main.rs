@@ -10,7 +10,10 @@ fn main() -> Result<(), String> {
         get_part_one(&input)?,
     );
 
-    println!("{}", get_part_two(&input)?);
+    println!(
+        "What do you get if you multiply together the three IDs which appear least often? {}",
+        get_part_two(&input)?,
+    );
 
     Ok(())
 }

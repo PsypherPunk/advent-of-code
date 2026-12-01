@@ -1,18 +1,22 @@
 use std::collections::HashMap;
 
-pub fn get_part_one(input: &str) -> Result<usize, String> {
+fn get_id_counts(input: &str) -> Result<HashMap<usize, usize>, String> {
     let mut id_counts = HashMap::new();
 
-    let _x = input
-        .lines()
-        .map(|line| match line.parse::<usize>() {
+    for line in input.lines() {
+        match line.parse::<usize>() {
             Ok(num) => {
-                id_counts.insert(num, id_counts.get(&num).unwrap_or(&0) + 1);
-                Ok(())
+                *id_counts.entry(num).or_insert(0) += 1;
             }
-            Err(e) => Err(e.to_string()),
-        })
-        .collect::<Result<Vec<()>, String>>()?;
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+
+    Ok(id_counts)
+}
+
+pub fn get_part_one(input: &str) -> Result<usize, String> {
+    let id_counts = get_id_counts(input)?;
 
     let mut id_counts = id_counts.into_iter().collect::<Vec<_>>();
     id_counts.sort_by(|a, b| b.1.cmp(&a.1));
@@ -20,8 +24,13 @@ pub fn get_part_one(input: &str) -> Result<usize, String> {
     Ok(id_counts.into_iter().take(3).map(|(id, _)| id).product())
 }
 
-pub fn get_part_two(_input: &str) -> Result<usize, String> {
-    Ok(0)
+pub fn get_part_two(input: &str) -> Result<usize, String> {
+    let id_counts = get_id_counts(input)?;
+
+    let mut id_counts = id_counts.into_iter().collect::<Vec<_>>();
+    id_counts.sort_by_key(|a| a.1);
+
+    Ok(id_counts.into_iter().take(3).map(|(id, _)| id).product())
 }
 
 #[cfg(test)]
@@ -58,6 +67,6 @@ mod tests {
 
     #[test]
     fn test_part_two() {
-        assert_eq!(Ok(2), get_part_two(INPUT));
+        assert_eq!(Ok(193050), get_part_two(INPUT));
     }
 }

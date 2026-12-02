@@ -9,7 +9,8 @@ edition = "2021"
 [dependencies]
 
 [dev-dependencies]
-criterion = "^0.5"
+criterion = "0.8"
+parameterized = "2"
 
 [[bench]]
 name = "day02"

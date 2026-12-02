@@ -11,7 +11,7 @@ fn main() -> Result<(), String> {
     );
 
     println!(
-        "{}",
+        "…what distance would the rearranged program cause the robot to travel? {}",
         get_part_two(&input)?,
     );
 

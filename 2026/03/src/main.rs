@@ -7,10 +7,13 @@ fn main() -> Result<(), String> {
 
     println!(
         "How many squares does the map contain? {}",
-        get_part_one(&input)?,
+        get_part_one(&input),
     );
 
-    println!("{}", get_part_two(&input)?,);
+    println!(
+        "…how many squares does the map contain? {}",
+        get_part_two(&input),
+    );
 
     Ok(())
 }

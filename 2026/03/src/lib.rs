@@ -33,23 +33,40 @@ pub fn get_part_two(input: &str) -> usize {
         .map(|line| line.chars().collect::<Vec<_>>())
         .collect::<Vec<_>>();
 
-    map.iter()
+    let filled_rows = map
+        .iter()
         .enumerate()
-        .map(|(y0, row)| {
-            row.iter()
+        .filter_map(|(y, row)| {
+            let columns = row
+                .iter()
                 .enumerate()
-                .filter(|(_, &position)| position == '#')
-                .map(|(x0, _)| {
-                    map.iter()
-                        .enumerate()
-                        .skip(y0 + 1)
-                        .flat_map(|(y1, row)| {
-                            row.iter()
-                                .enumerate()
-                                .skip(x0)
-                                .take(map.len().saturating_sub(x0))
-                                .filter(|(_, &position)| position == '#')
-                                .map(move |(x1, _)| (y1, x1))
+                .filter_map(|(x, &position)| (position == '#').then_some(x))
+                .collect::<Vec<_>>();
+
+            (!columns.is_empty()).then_some((y, columns))
+        })
+        .collect::<Vec<_>>();
+
+    filled_rows
+        .iter()
+        .enumerate()
+        .map(|(row_index, (y0, columns))| {
+            let y0 = *y0;
+
+            columns
+                .iter()
+                .map(|&x0| {
+                    filled_rows
+                        .iter()
+                        .skip(row_index + 1)
+                        .flat_map(|(y1, columns)| {
+                            let start = columns.partition_point(|&x1| x1 < x0);
+
+                            columns[start..]
+                                .iter()
+                                .copied()
+                                .take_while(|&x1| x1 < map.len())
+                                .map(|x1| (*y1, x1))
                         })
                         .filter(|&(y1, x1)| {
                             x0 + x1 + y1 >= y0

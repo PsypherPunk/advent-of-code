@@ -11,8 +11,8 @@ fn main() -> Result<(), String> {
     );
 
     println!(
-        "{}",
-        get_part_two(&input)?,
+        "What is the fewest number of instructions required to reprint the single giant barcode? {}",
+        get_part_two(&input),
     );
 
     Ok(())

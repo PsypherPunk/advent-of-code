@@ -1,20 +1,15 @@
-fn find_cycle(barcode: &[u8]) -> usize {
+fn find_shorted_instruction_len(barcode: &[u8]) -> usize {
     (1..barcode.len())
         .find(|&i| {
             (0..i).all(|offset| {
-                let representative = barcode
-                    .iter()
-                    .skip(offset)
-                    .step_by(i)
-                    .find(|&&b| b != b'?')
-                    .copied();
+                let representative = barcode.iter().skip(offset).step_by(i).find(|&b| *b != b'?');
 
                 match representative {
                     Some(color) => barcode
                         .iter()
                         .skip(offset)
                         .step_by(i)
-                        .all(|&b| b == b'?' || b == color),
+                        .all(|&b| b == b'?' || b == *color),
                     None => true,
                 }
             })
@@ -26,12 +21,12 @@ pub fn get_part_one(input: &str) -> usize {
     input
         .trim()
         .lines()
-        .map(|line| find_cycle(line.as_bytes()))
+        .map(|line| find_shorted_instruction_len(line.as_bytes()))
         .sum()
 }
 
-pub fn get_part_two(_input: &str) -> Result<usize, String> {
-    Ok(0)
+pub fn get_part_two(input: &str) -> usize {
+    find_shorted_instruction_len(input.lines().collect::<String>().as_bytes())
 }
 
 #[cfg(test)]
@@ -65,6 +60,9 @@ o??v???y
 
     #[test]
     fn test_part_two() {
-        assert_eq!(Ok(2), get_part_two(""));
+        assert_eq!(
+            16,
+            get_part_two("rro???g?g?????r???????g???yy?v?o???vb?g???y??v?or????r?o????????r??v?r")
+        );
     }
 }

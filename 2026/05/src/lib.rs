@@ -11,36 +11,52 @@ enum Button {
     Backspace,
 }
 
-fn octal(n: usize) -> usize {
-    successors(Some(n), |&n| (n / 8 != 0).then_some(n / 8))
-        .fold((0, 1), |(acc, place), n| {
-            (acc + (n % 8) * place, place * 10)
-        })
-        .0
+fn octal(mut n: usize) -> Option<usize> {
+    let mut acc = 0usize;
+    let mut place = 1;
+
+    while n != 0 {
+        acc = acc.checked_add((n % 8).checked_mul(place)?)?;
+        n /= 8;
+        if n != 0 {
+            place = place.checked_mul(10)?;
+        }
+    }
+
+    Some(acc)
+}
+
+fn replace_digits(mut n: usize, from: usize, to: usize) -> Option<usize> {
+    if n == 0 {
+        return Some(if from == 0 { to } else { 0 });
+    }
+
+    let mut acc = 0usize;
+    let mut place = 1usize;
+    while n != 0 {
+        let digit = n % 10;
+        acc = acc.checked_add(place.checked_mul(if digit == from { to } else { digit })?)?;
+        n /= 10;
+        if n != 0 {
+            place = place.checked_mul(10)?;
+        }
+    }
+
+    Some(acc)
 }
 
 impl Button {
     fn press(&self, input: usize) -> usize {
-        match self {
-            Self::Append(x) => input * 10 + *x,
-            Self::Multiply(x) => input * *x,
-            Self::Divide(x) => input / *x,
-            Self::Replace(0, b) if input == 0 => *b,
-            Self::Replace(a, b) => {
-                let mut acc = 0;
-                let mut shift = 1;
-                let mut n = input;
-                while n != 0 {
-                    let rem = n % 10;
-                    acc += shift * if rem == *a { *b } else { rem };
-                    shift *= 10;
-                    n /= 10;
-                }
-                acc
-            }
+        let result = match self {
+            Self::Append(x) => input.checked_mul(10).and_then(|n| n.checked_add(*x)),
+            Self::Multiply(x) => input.checked_mul(*x),
+            Self::Divide(x) => Some(input / *x),
+            Self::Replace(from, to) => replace_digits(input, *from, *to),
             Self::Octal => octal(input),
-            Self::Backspace => input / 10,
-        }
+            Self::Backspace => Some(input / 10),
+        };
+
+        result.unwrap_or(input)
     }
 }
 
@@ -92,8 +108,36 @@ pub fn get_part_one(input: &str) -> Result<usize, String> {
     Ok(numbers.iter().sum())
 }
 
-pub fn get_part_two(_input: &str) -> Result<usize, String> {
-    Ok(0)
+/// Expands reachable values until no new ones are seen.
+///
+/// The display limit bounds the state space, ensuring this reaches a fixed point.
+fn get_all_numbers(buttons: &[Button], limit: usize) -> HashSet<usize> {
+    let initial = HashSet::from([0]);
+
+    let (reached, _) = successors(Some((initial.clone(), initial)), |(reached, frontier)| {
+        let next_frontier: HashSet<_> = frontier
+            .iter()
+            .flat_map(|number| buttons.iter().map(move |button| button.press(*number)))
+            .filter(|number| *number <= limit && !reached.contains(number))
+            .collect();
+
+        (!next_frontier.is_empty()).then(|| {
+            let reached = reached.union(&next_frontier).copied().collect();
+            (reached, next_frontier)
+        })
+    })
+    .last()
+    .expect("the initial state is always present");
+
+    reached
+}
+
+pub fn get_part_two(input: &str) -> Result<usize, String> {
+    let buttons: Vec<Button> = buttons::buttons(input).map_err(|e| e.to_string())?;
+
+    let numbers = get_all_numbers(&buttons, 9999);
+
+    Ok(numbers.iter().sum())
 }
 
 #[cfg(test)]
@@ -104,8 +148,8 @@ mod tests {
 
     #[test]
     fn test_octal() {
-        assert_eq!(173, octal(123));
-        assert_eq!(255, octal(173));
+        assert_eq!(Some(173), octal(123));
+        assert_eq!(Some(255), octal(173));
     }
 
     #[test]
@@ -115,6 +159,6 @@ mod tests {
 
     #[test]
     fn test_part_two() {
-        assert_eq!(Ok(2), get_part_two(INPUT));
+        assert_eq!(Ok(35332647), get_part_two(INPUT));
     }
 }

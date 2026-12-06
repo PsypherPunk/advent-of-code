@@ -11,7 +11,7 @@ fn main() -> Result<(), String> {
     );
 
     println!(
-        "{}",
+        "…what are the coordinates of the light with ID 2026? {}",
         get_part_two(&input)?,
     );
 

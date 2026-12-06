@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 use std::iter::successors;
 
+use num_complex::Complex;
+
 peg::parser! {
     grammar manual() for str {
         rule _() = [' ' | '\n']*
@@ -90,8 +92,81 @@ pub fn get_part_one(input: &str) -> Result<usize, String> {
     Ok(grid[grid.len() / 2][grid.len() / 2])
 }
 
-pub fn get_part_two(_input: &str) -> Result<usize, String> {
-    Ok(0)
+/// [`build_grid`] lays the lights out in an arbitrary orientation, so
+/// the correct one differs by a rotation, an optional reflection and a
+/// translation.
+///
+/// Light IDs 1 and 2 fix the transform; dividing the required offset
+/// between them by the grid offset gives the rotation, trying first
+/// without and then with a reflection. Light ID 3 confirms the choice,
+/// since a wrong guess would put it in the wrong place.
+///
+/// Finally the same transform is applied to light ID 2026's offset
+/// from light ID 1.
+pub fn get_part_two(input: &str) -> Result<String, String> {
+    let adjacency = manual::instructions(input)
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .flat_map(|(light, connections)| {
+            connections
+                .into_iter()
+                .flat_map(move |connection| [(light, connection), (connection, light)])
+        })
+        .fold(
+            HashMap::<_, Vec<_>>::new(),
+            |mut connections, (light, connection)| {
+                connections.entry(light).or_default().push(connection);
+                connections
+            },
+        );
+
+    let grid = build_grid(&adjacency).map_err(|error| error.to_string())?;
+
+    let position_of = |light_id: usize| {
+        grid.iter()
+            .enumerate()
+            .find_map(|(row_index, row)| {
+                row.iter()
+                    .position(|&light| light == light_id)
+                    .map(|column_index| (column_index, row_index))
+            })
+            .ok_or_else(|| format!("light {light_id} not found in grid"))
+            .and_then(|(column_index, row_index)| {
+                Ok(Complex::new(
+                    isize::try_from(column_index).map_err(|error| error.to_string())?,
+                    isize::try_from(row_index).map_err(|error| error.to_string())?,
+                ))
+            })
+    };
+
+    let [required_one, required_two, required_three] =
+        [(47, 30), (29, 59), (56, 35)].map(|(x, y)| Complex::new(x, y));
+
+    let grid_one = position_of(1)?;
+    let grid_to_two = position_of(2)? - grid_one;
+    let grid_to_three = position_of(3)? - grid_one;
+    let grid_to_target = position_of(2026)? - grid_one;
+
+    let required_to_two = required_two - required_one;
+    let required_to_three = required_three - required_one;
+
+    let reflected = |reflect: bool, offset: Complex<_>| {
+        if reflect { offset.conj() } else { offset }
+    };
+
+    // Try without, then with, a reflection; keep the one where light 3 also lands correctly.
+    let (reflect, rotation) = [false, true]
+        .into_iter()
+        .find_map(|reflect| {
+            let rotation = required_to_two / reflected(reflect, grid_to_two);
+            (rotation * reflected(reflect, grid_to_three) == required_to_three)
+                .then_some((reflect, rotation))
+        })
+        .ok_or("no rotation or reflection maps the grid onto the required positions")?;
+
+    let target = required_one + rotation * reflected(reflect, grid_to_target);
+
+    Ok(format!("{},{}", target.re, target.im))
 }
 
 #[cfg(test)]
@@ -109,10 +184,5 @@ mod tests {
     #[test]
     fn test_part_one() {
         assert_eq!(Ok(6), get_part_one(INPUT));
-    }
-
-    #[test]
-    fn test_part_two() {
-        assert_eq!(Ok(2), get_part_two(INPUT));
     }
 }

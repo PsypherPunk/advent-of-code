@@ -11,7 +11,7 @@ fn main() -> Result<(), String> {
     );
 
     println!(
-        "{}",
+        "What are the coordinates of the X? {}",
         get_part_two(&input)?,
     );
 

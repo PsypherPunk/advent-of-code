@@ -46,11 +46,8 @@ peg::parser! {
     }
 }
 
-/// [Gauss-Jordan elimination](https://en.wikipedia.org/wiki/Gaussian_elimination)
-pub fn get_part_one(input: &str) -> Result<String, String> {
-    let mut equations = instructions::equations(input).map_err(|e| e.to_string())?;
-
-    let pivot_rows: HashMap<String, usize> = (0..equations.len())
+fn get_pivot_rows(equations: &mut [Equation]) -> HashMap<String, usize> {
+    (0..equations.len())
         .filter_map(|row| {
             let (pivot, pivot_coefficient) = equations[row]
                 .iter()
@@ -79,22 +76,32 @@ pub fn get_part_one(input: &str) -> Result<String, String> {
 
             Some((pivot, row))
         })
-        .collect();
+        .collect()
+}
+
+/// [Gauss-Jordan elimination](https://en.wikipedia.org/wiki/Gaussian_elimination)
+pub fn get_part_one(input: &str) -> Result<String, String> {
+    let mut equations = instructions::equations(input).map_err(|e| e.to_string())?;
+    let pivot_rows = get_pivot_rows(&mut equations);
 
     let shovel = pivot_rows
         .get("SHOVEL")
         .map(|&row| equations[row][CONSTANT])
         .ok_or("could not find SHOVEL")?;
 
-    Ok(format!(
-        "{},{}",
-        shovel.re.round() as i64,
-        shovel.im.round() as i64
-    ))
+    Ok(format!("{},{}", shovel.re.round(), shovel.im.round(),))
 }
 
-pub fn get_part_two(_input: &str) -> Result<usize, String> {
-    Ok(0)
+pub fn get_part_two(input: &str) -> Result<String, String> {
+    let mut equations = instructions::equations(input).map_err(|e| e.to_string())?;
+    let pivot_rows = get_pivot_rows(&mut equations);
+
+    let x = pivot_rows
+        .get("X")
+        .map(|&row| equations[row][CONSTANT])
+        .ok_or("could not find X")?;
+
+    Ok(format!("{},{}", x.re.round(), x.im.round()))
 }
 
 #[cfg(test)]
@@ -113,10 +120,5 @@ D is between E and B"#;
     #[test]
     fn test_part_one() {
         assert_eq!(Ok("10185,13797".to_owned()), get_part_one(INPUT));
-    }
-
-    #[test]
-    fn test_part_two() {
-        assert_eq!(Ok(2), get_part_two(INPUT));
     }
 }

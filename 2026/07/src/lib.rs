@@ -1,27 +1,60 @@
 use num_complex::Complex;
 use std::collections::{BTreeMap, HashMap};
-use std::iter::once;
 
 const EPSILON: f64 = 1e-9;
-const CONSTANT: &str = ""; // key holding the constant term of an equation
+
+fn is_significant(value: &Complex<f64>) -> bool {
+    value.norm() > EPSILON
+}
 
 /// Linear equation over complex coordinates:
-/// `sum(coefficient * location) = constant`, keyed by location name.
-type Equation = BTreeMap<String, Complex<f64>>;
+/// `sum(coefficient * location) = constant`.
+/// Location names borrow from the input, so keys are `Copy`.
+#[derive(Clone)]
+struct Equation<'a> {
+    terms: BTreeMap<&'a str, Complex<f64>>,
+    constant: Complex<f64>,
+}
 
-fn equation(constant: Complex<f64>, terms: &[(&str, f64)]) -> Equation {
-    once((CONSTANT.to_string(), constant))
-        .chain(
-            terms.iter().map(|&(location, coefficient)| {
-                (location.to_string(), Complex::new(coefficient, 0.0))
-            }),
-        )
-        .collect()
+impl<'a> Equation<'a> {
+    fn new(constant: Complex<f64>, terms: &[(&'a str, f64)]) -> Self {
+        // Accumulate, so a location repeated in one equation sums correctly.
+        let terms = terms
+            .iter()
+            .fold(BTreeMap::new(), |mut map, &(location, coefficient)| {
+                *map.entry(location).or_default() += Complex::new(coefficient, 0.0);
+                map
+            });
+        Self { terms, constant }
+    }
+
+    fn divide_by(&mut self, divisor: Complex<f64>) {
+        self.constant /= divisor;
+        self.terms
+            .values_mut()
+            .for_each(|coefficient| *coefficient /= divisor);
+    }
+
+    fn subtract_scaled(&mut self, other: &Equation<'a>, factor: Complex<f64>) {
+        self.constant -= factor * other.constant;
+        other.terms.iter().for_each(|(&location, &coefficient)| {
+            *self.terms.entry(location).or_default() -= factor * coefficient;
+        });
+    }
+
+    /// The location this equation pins down, if it involves exactly one.
+    fn solved(&self) -> Option<(&'a str, Complex<f64>)> {
+        let mut live = self.terms.iter().filter(|(_, c)| is_significant(c));
+        match (live.next(), live.next()) {
+            (Some((&location, _)), None) => Some((location, self.constant)),
+            _ => None,
+        }
+    }
 }
 
 peg::parser! {
     grammar instructions() for str {
-        rule _() = [' ' | '\n']*
+        rule _() = [' ' | '\r' | '\n']*
 
         rule location() -> &'input str = $(['A'..='Z']+)
 
@@ -29,36 +62,54 @@ peg::parser! {
 
         rule coordinates() -> Complex<f64> = x:number() "," y:number() { Complex::new(x, y) }
 
-        rule absolute() -> Equation
+        rule absolute() -> Equation<'input>
             = target:location() " is at " position:coordinates()
-                { equation(position, &[(target, 1.0)]) }
+                { Equation::new(position, &[(target, 1.0)]) }
 
-        rule relative() -> Equation
+        rule relative() -> Equation<'input>
             = target:location() " is " offset:coordinates() " from " origin:location()
-                { equation(offset, &[(target, 1.0), (origin, -1.0)]) }
+                { Equation::new(offset, &[(target, 1.0), (origin, -1.0)]) }
 
-        rule midpoint() -> Equation
+        rule midpoint() -> Equation<'input>
             = target:location() " is between " a:location() " and " b:location()
-                { equation(Complex::new(0.0, 0.0), &[(target, 2.0), (a, -1.0), (b, -1.0)]) }
+                { Equation::new(Complex::new(0.0, 0.0), &[(target, 2.0), (a, -1.0), (b, -1.0)]) }
 
-        pub rule equations() -> Vec<Equation>
+        pub rule equations() -> Vec<Equation<'input>>
             = equations:((absolute() / relative() / midpoint()) ** _) _ { equations }
     }
 }
 
-fn get_pivot_rows(equations: &mut [Equation]) -> HashMap<String, usize> {
-    (0..equations.len())
-        .filter_map(|row| {
-            let (pivot, pivot_coefficient) = equations[row]
-                .iter()
-                .find(|(location, coefficient)| {
-                    *location != CONSTANT && coefficient.norm() > EPSILON
-                })
-                .map(|(location, coefficient)| (location.clone(), *coefficient))?;
+/// The parsed location instructions, as a system of linear equations.
+struct Instructions<'a> {
+    equations: Vec<Equation<'a>>,
+}
 
-            equations[row]
-                .values_mut()
-                .for_each(|coefficient| *coefficient /= pivot_coefficient);
+impl<'a> Instructions<'a> {
+    fn parse(input: &'a str) -> Result<Self, String> {
+        instructions::equations(input)
+            .map(|equations| Self { equations })
+            .map_err(|e| e.to_string())
+    }
+
+    /// Gauss-Jordan elimination, keeping every location whose coordinates
+    /// are fully determined by the instructions.
+    /// <https://en.wikipedia.org/wiki/Gaussian_elimination>
+    fn solve(self) -> Solution<'a> {
+        let mut equations = self.equations;
+
+        // Stateful pass: each equation is normalised on its pivot, which is
+        // then eliminated from all the others.
+        for row in 0..equations.len() {
+            let Some((pivot, coefficient)) = equations[row]
+                .terms
+                .iter()
+                .find(|(_, c)| is_significant(c))
+                .map(|(&location, &c)| (location, c))
+            else {
+                continue;
+            };
+
+            equations[row].divide_by(coefficient);
 
             let pivot_equation = equations[row].clone();
             equations
@@ -66,42 +117,51 @@ fn get_pivot_rows(equations: &mut [Equation]) -> HashMap<String, usize> {
                 .enumerate()
                 .filter(|(other_row, _)| *other_row != row)
                 .for_each(|(_, other)| {
-                    let factor = other.get(&pivot).copied().unwrap_or_default();
-                    if factor.norm() > EPSILON {
-                        pivot_equation.iter().for_each(|(location, coefficient)| {
-                            *other.entry(location.clone()).or_default() -= factor * coefficient;
-                        });
+                    if let Some(&factor) = other.terms.get(pivot).filter(|f| is_significant(f)) {
+                        other.subtract_scaled(&pivot_equation, factor);
                     }
                 });
+        }
 
-            Some((pivot, row))
-        })
-        .collect()
+        Solution {
+            positions: equations.iter().filter_map(Equation::solved).collect(),
+        }
+    }
 }
 
-/// [Gauss-Jordan elimination](https://en.wikipedia.org/wiki/Gaussian_elimination)
+struct Solution<'a> {
+    positions: HashMap<&'a str, Complex<f64>>,
+}
+
+impl Solution<'_> {
+    fn locate(&self, name: &str) -> Result<Complex<f64>, String> {
+        self.positions
+            .get(name)
+            .copied()
+            .ok_or_else(|| format!("could not determine {name}"))
+    }
+}
+
+fn format_position(position: Complex<f64>) -> String {
+    format!(
+        "{},{}",
+        position.re.round() as i64,
+        position.im.round() as i64
+    )
+}
+
 pub fn get_part_one(input: &str) -> Result<String, String> {
-    let mut equations = instructions::equations(input).map_err(|e| e.to_string())?;
-    let pivot_rows = get_pivot_rows(&mut equations);
-
-    let shovel = pivot_rows
-        .get("SHOVEL")
-        .map(|&row| equations[row][CONSTANT])
-        .ok_or("could not find SHOVEL")?;
-
-    Ok(format!("{},{}", shovel.re.round(), shovel.im.round(),))
+    Instructions::parse(input)?
+        .solve()
+        .locate("SHOVEL")
+        .map(format_position)
 }
 
 pub fn get_part_two(input: &str) -> Result<String, String> {
-    let mut equations = instructions::equations(input).map_err(|e| e.to_string())?;
-    let pivot_rows = get_pivot_rows(&mut equations);
-
-    let x = pivot_rows
-        .get("X")
-        .map(|&row| equations[row][CONSTANT])
-        .ok_or("could not find X")?;
-
-    Ok(format!("{},{}", x.re.round(), x.im.round()))
+    Instructions::parse(input)?
+        .solve()
+        .locate("X")
+        .map(format_position)
 }
 
 #[cfg(test)]

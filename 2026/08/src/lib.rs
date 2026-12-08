@@ -44,8 +44,16 @@ pub fn get_part_one(input: &str) -> Result<String, String> {
     String::from_utf8(bytes).map_err(|e| e.to_string())
 }
 
-pub fn get_part_two(_input: &str) -> Result<usize, String> {
-    Ok(0)
+pub fn get_part_two(input: &str) -> Result<String, String> {
+    let (seed, start, length) = input_parser::input(input).map_err(|e| e.to_string())?;
+    let seed = seed.as_bytes();
+    let start = start + 100_000_000_000_000;
+
+    let bytes: Vec<u8> = (start - 1..start - 1 + length)
+        .map(|p| letter(seed, p))
+        .collect();
+
+    String::from_utf8(bytes).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -63,6 +71,6 @@ Password length: 8"#;
 
     #[test]
     fn test_part_two() {
-        assert_eq!(Ok(2), get_part_two(INPUT));
+        assert_eq!(Ok("edebcaac".to_owned()), get_part_two(INPUT));
     }
 }

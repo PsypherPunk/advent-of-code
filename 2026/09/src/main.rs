@@ -10,7 +10,10 @@ fn main() -> Result<(), String> {
         get_part_one(&input)?,
     );
 
-    println!("{}", get_part_two(&input)?,);
+    println!(
+        "How many microseconds would it take to print? {}",
+        get_part_two(&input)?,
+    );
 
     Ok(())
 }

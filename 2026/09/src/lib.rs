@@ -132,8 +132,18 @@ fn is_mutual(graph: &Graph, a: Point, b: Point) -> bool {
     graph.get(&b).is_some_and(|tile| tile.links().contains(&a))
 }
 
-fn prune_links(point: Point, graph: &Graph) -> Option<Vec<Point>> {
-    let valid: Vec<Point> = graph[&point]
+/// Walks resolved tiles from `from` via `via`; returns where the chain stops and its length.
+fn follow_chain(from: Point, via: Point, graph: &Graph) -> Option<(Point, usize)> {
+    let (mut previous, mut current, mut length) = (from, via, 2);
+    while current != from && is_resolved(graph, current) {
+        let next = graph[&current].links().iter().find(|&&q| q != previous)?;
+        (previous, current, length) = (current, *next, length + 1);
+    }
+    Some((current, length))
+}
+
+fn prune_links(point: Point, graph: &Graph, check_chains: bool) -> Option<Vec<Point>> {
+    let mut valid: Vec<Point> = graph[&point]
         .links()
         .iter()
         .copied()
@@ -149,10 +159,16 @@ fn prune_links(point: Point, graph: &Graph) -> Option<Vec<Point>> {
         return Some(resolved);
     }
 
+    if check_chains && resolved.len() == 1 {
+        let (chain_end, chain_length) = follow_chain(point, resolved[0], graph)?;
+        if chain_length < graph.len() {
+            valid.retain(|&link| link != chain_end);
+        }
+    }
     Some(valid)
 }
 
-fn resolve(graph: &mut Graph) {
+fn resolve(graph: &mut Graph, check_chains: bool) {
     let mut open: Vec<Point> = graph.keys().copied().collect();
     let mut changed = true;
 
@@ -160,7 +176,7 @@ fn resolve(graph: &mut Graph) {
         changed = false;
         open.retain(|point| matches!(graph[point], Tile::Open(_)));
         for &point in &open {
-            if let Some(valid) = prune_links(point, graph)
+            if let Some(valid) = prune_links(point, graph, check_chains)
                 && valid != graph[&point].links()
             {
                 graph.insert(point, Tile::from_links(valid));
@@ -186,13 +202,16 @@ fn checksum(graph: &Graph) -> isize {
 
 pub fn get_part_one(input: &str) -> Result<isize, String> {
     let mut graph = parse(input)?;
-    resolve(&mut graph);
+    resolve(&mut graph, false);
 
     Ok(checksum(&graph))
 }
 
-pub fn get_part_two(_input: &str) -> Result<isize, String> {
-    Ok(0)
+pub fn get_part_two(input: &str) -> Result<isize, String> {
+    let mut graph = parse(input)?;
+    resolve(&mut graph, true);
+
+    Ok(checksum(&graph))
 }
 
 #[cfg(test)]

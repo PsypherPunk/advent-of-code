@@ -1,0 +1,18 @@
+[package]
+name = "day10"
+version = "0.1.0"
+authors = ["PsypherPunk <psypherpunk@gmail.com>"]
+edition = "2024"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[dependencies]
+num-complex = "0.4"
+peg = "0.8"
+
+[dev-dependencies]
+criterion = "0.8"
+
+[[bench]]
+name = "day10"
+harness = false

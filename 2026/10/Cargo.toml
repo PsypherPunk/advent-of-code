@@ -9,6 +9,7 @@ edition = "2024"
 [dependencies]
 num-complex = "0.4"
 peg = "0.8"
+rustc-hash = "2"
 
 [dev-dependencies]
 criterion = "0.8"

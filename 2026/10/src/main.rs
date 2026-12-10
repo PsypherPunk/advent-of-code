@@ -10,7 +10,10 @@ fn main() -> Result<(), String> {
         get_part_one(&input)?,
     );
 
-    println!("{}", get_part_two(&input)?,);
+    println!(
+        "What do you get if you multiply these values together? {}",
+        get_part_two(&input)?,
+    );
 
     Ok(())
 }

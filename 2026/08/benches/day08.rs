@@ -3,7 +3,7 @@ use std::hint::black_box;
 
 use day08::*;
 
-use criterion::{criterion_group, criterion_main, Criterion};
+use criterion::{Criterion, criterion_group, criterion_main};
 
 fn criterion_benchmark(c: &mut Criterion) {
     let input = fs::read_to_string("input.txt").expect("Error reading input.txt");
